@@ -1,0 +1,51 @@
+name: Native Hardcaml feasibility
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'experiments/hardcaml/**'
+      - '.github/workflows/hardcaml-windows.yml'
+
+permissions:
+  contents: read
+concurrency:
+  group: hardcaml-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: node --test experiments/hardcaml/native/prepare.test.mjs
+      - uses: ocaml/setup-ocaml@e89b2ded52a6e13f50162220cf5fe47290162032 # v3.8.0
+        with:
+          ocaml-compiler: '5.3.0'
+          windows-compiler: mingw
+          opam-pin: false
+          cache: false
+      - run: node experiments/hardcaml/native/prepare.mjs
+      - run: opam pin add --no-action --yes --kind=path base_bigstring.v0.17.0 ./experiments/hardcaml/_native/base_bigstring
+      - run: opam pin add --no-action --yes --kind=path hardcaml.v0.17.1 ./experiments/hardcaml/_native/hardcaml
+      - run: opam install --yes hardcaml.v0.17.1
+      - name: Confirm native compiler and dependency identities
+        run: |
+          $target = (opam exec -- ocamlc -config-var os_type).Trim()
+          if ($LASTEXITCODE -ne 0 -or $target -ne 'Win32') { throw "Expected native Win32 compiler" }
+          opam exec -- ocamlc -version
+          opam list --installed --columns name,version
+      - name: Install native Icarus Verilog
+        run: |
+          choco install iverilog --version=11.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Icarus install failed" }
+          $bin = Join-Path $env:SystemDrive 'iverilog/bin'
+          if (Test-Path (Join-Path $bin 'iverilog.exe')) { Add-Content -Path $env:GITHUB_PATH -Value $bin }
+      - run: opam exec -- node experiments/hardcaml/check.mjs
