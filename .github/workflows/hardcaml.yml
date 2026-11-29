@@ -1,0 +1,36 @@
+name: Hardcaml feasibility
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'experiments/hardcaml/**'
+      - '.github/workflows/hardcaml.yml'
+
+permissions:
+  contents: read
+concurrency:
+  group: hardcaml-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  feasibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ocaml/setup-ocaml@e89b2ded52a6e13f50162220cf5fe47290162032 # v3.8.0
+        with:
+          ocaml-compiler: '5.3.0'
+          opam-pin: false
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - run: opam install --yes hardcaml.v0.17.1
+      - run: opam exec -- ocamlc -version && opam list --installed --columns name,version
+      - run: opam exec -- node experiments/hardcaml/check.mjs

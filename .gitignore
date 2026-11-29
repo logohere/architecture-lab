@@ -21,3 +21,5 @@
 *.pfx
 *.p12
 /rtl-timing.csv
+/_opam/
+/experiments/hardcaml/_build/
